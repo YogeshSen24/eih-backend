@@ -86,5 +86,7 @@ app.post("/webhooks/github", (req, res) => {
   res.status(202).json({ accepted: true });
 });
 
+app.get("/api/events", (_req, res) => res.json(load().events || []));
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => console.log(`API listening on ${port}`));
+
