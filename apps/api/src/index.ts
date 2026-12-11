@@ -47,5 +47,35 @@ app.post("/webhooks/github", (req, res) => {
   res.status(202).json({ accepted: true });
 });
 
+
+app.post("/api/sync", async (_req, res) => {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) return res.status(400).json({ error: "GITHUB_TOKEN not set" });
+  const headers = { Authorization: `Bearer ${token}`, "User-Agent": "eih" };
+  const db = load();
+  try {
+    // orgs
+    const orgsRes = await fetch("https://api.github.com/user/orgs", { headers });
+    const orgs = await orgsRes.json();
+    for (const o of (Array.isArray(orgs) ? orgs : [])) {
+      if (!db.organizations.some((x: any) => x.login === o.login)) {
+        db.organizations.push({ id: crypto.randomUUID(), name: o.login, slug: o.login, login: o.login, createdAt: new Date().toISOString() });
+      }
+    }
+    // repos for user
+    const reposRes = await fetch("https://api.github.com/user/repos?per_page=100", { headers });
+    const repos = await reposRes.json();
+    for (const r of (Array.isArray(repos) ? repos : [])) {
+      if (!db.repositories.some((x: any) => x.githubId === r.id)) {
+        db.repositories.push({ id: crypto.randomUUID(), githubId: r.id, fullName: r.full_name, defaultBranch: r.default_branch || "main", commits: [], pullRequests: [], owner: r.owner?.login });
+      }
+    }
+    save(db);
+    res.json({ organizations: db.organizations.length, repositories: db.repositories.length });
+  } catch (e) {
+    res.status(500).json({ error: String(e) });
+  }
+});
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => console.log(`API listening on ${port}`));
+
